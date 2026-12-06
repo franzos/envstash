@@ -10,12 +10,7 @@ use crate::error::{Error, Result};
 ///
 /// Returns `Ok(Some(url))` for backends that produce a URL (paste, gist),
 /// `Ok(None)` for backends that don't (email, ssh).
-pub fn send(
-    target: &str,
-    data: &[u8],
-    public: bool,
-    filename: Option<&str>,
-) -> Result<Option<String>> {
+pub fn send(target: &str, data: &[u8], public: bool) -> Result<Option<String>> {
     if target == "gist" {
         // For gist: base64-encode binary data (encrypted output).
         let payload = if is_binary(data) {
@@ -26,7 +21,7 @@ pub fn send(
         } else {
             data.to_vec()
         };
-        let url = gist::send(&payload, public, filename)?;
+        let url = gist::send(&payload, public)?;
         Ok(Some(url))
     } else if let Some(addr) = target.strip_prefix("email:") {
         email::send(data, addr, "envstash send")?;
@@ -35,6 +30,7 @@ pub fn send(
         ssh::send(data, target)?;
         Ok(None)
     } else if is_url(target) {
+        require_secure_url(target)?;
         let headers = config::load().send.resolve_headers_for_url(target);
         let url = paste::send(data, target, &headers)?;
         Ok(Some(url))
@@ -55,6 +51,7 @@ pub fn fetch(source: &str) -> Result<Vec<u8>> {
         // If the gist content looks base64-encoded, decode it.
         maybe_base64_decode(&raw)
     } else if is_url(source) {
+        require_secure_url(source)?;
         let headers = config::load().send.resolve_headers_for_url(source);
         paste::fetch(source, &headers)
     } else {
@@ -73,6 +70,30 @@ fn is_binary(data: &[u8]) -> bool {
 /// Check whether a string looks like an HTTP(S) URL.
 fn is_url(s: &str) -> bool {
     s.starts_with("http://") || s.starts_with("https://")
+}
+
+/// Reject plain `http://` URLs unless they point at a loopback host.
+pub fn require_secure_url(url: &str) -> Result<()> {
+    if !url.starts_with("http://") || is_loopback_url(url) {
+        return Ok(());
+    }
+    Err(Error::Other(format!(
+        "Refusing insecure URL '{url}': use https:// (http:// is only allowed for localhost, 127.0.0.0/8 and ::1)"
+    )))
+}
+
+fn is_loopback_url(url: &str) -> bool {
+    let Ok(uri) = url.parse::<ureq::http::Uri>() else {
+        return false;
+    };
+    let Some(host) = uri.host() else {
+        return false;
+    };
+    let host = host.trim_start_matches('[').trim_end_matches(']');
+    host.eq_ignore_ascii_case("localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback())
 }
 
 /// Check whether a URL points to a GitHub Gist.
@@ -138,6 +159,41 @@ mod tests {
     fn is_gist_url_not_gist() {
         assert!(!is_gist_url("https://github.com/user/repo"));
         assert!(!is_gist_url("https://0x0.st/abc"));
+    }
+
+    #[test]
+    fn secure_url_accepts_https_and_loopback_http() {
+        assert!(require_secure_url("https://0x0.st").is_ok());
+        assert!(require_secure_url("http://localhost:8080/x").is_ok());
+        assert!(require_secure_url("http://LOCALHOST/x").is_ok());
+        assert!(require_secure_url("http://127.0.0.1:9/").is_ok());
+        assert!(require_secure_url("http://127.42.0.7/").is_ok());
+        assert!(require_secure_url("http://[::1]:8080/").is_ok());
+    }
+
+    #[test]
+    fn secure_url_rejects_remote_http() {
+        assert!(require_secure_url("http://0x0.st").is_err());
+        assert!(require_secure_url("http://example.com/x").is_err());
+        assert!(require_secure_url("http://localhost.example.com/").is_err());
+        assert!(require_secure_url("http://127.0.0.1.example.com/").is_err());
+        assert!(require_secure_url("http://localhost@example.com/").is_err());
+        assert!(require_secure_url("http://[::2]/").is_err());
+        assert!(require_secure_url("http://10.0.0.1/").is_err());
+    }
+
+    #[test]
+    fn send_rejects_remote_http_before_upload() {
+        let err = send("http://example.com", b"data", false)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("insecure URL"), "{err}");
+    }
+
+    #[test]
+    fn fetch_rejects_remote_http_before_download() {
+        let err = fetch("http://example.com/abc").unwrap_err().to_string();
+        assert!(err.contains("insecure URL"), "{err}");
     }
 
     // -- binary detection --
@@ -262,7 +318,7 @@ mod tests {
 
     #[test]
     fn send_rejects_unknown_target() {
-        let result = send("ftp://something", b"data", false, None);
+        let result = send("ftp://something", b"data", false);
         assert!(result.is_err());
         let err = result.unwrap_err().to_string();
         assert!(err.contains("Unknown target"));
@@ -374,7 +430,7 @@ mod tests {
             branch: "main".to_string(),
             commit: "abc123".to_string(),
             timestamp: "2024-06-17T12:00:00Z".to_string(),
-            content_hash: hash.clone(),
+            content_hash: hash,
             message: None,
             entries: vec![
                 ExportEntry {
@@ -391,8 +447,7 @@ mod tests {
         };
         let serialized = export::to_text(&envelope);
 
-        let url =
-            gist::send(serialized.as_bytes(), false, Some(&hash)).expect("gist create failed");
+        let url = gist::send(serialized.as_bytes(), false).expect("gist create failed");
         let id = gist::extract_gist_id(&url).to_string();
 
         let fetched = gist::fetch(&id).expect("gist fetch failed");

@@ -21,6 +21,7 @@ pub fn run(
     output_format: &str,
     key_file: Option<&str>,
     encrypt: bool,
+    plaintext: bool,
     encryption_method: &str,
     recipients: &[String],
     password_file: Option<&Path>,
@@ -28,6 +29,21 @@ pub fn run(
     to: Option<&str>,
     public: bool,
 ) -> Result<()> {
+    // Resolve `--to`: empty string means bare `--to` flag, fill from config or fallback.
+    let resolved_to = to.map(|t| {
+        if t.is_empty() {
+            let cfg = crate::config::load();
+            cfg.send
+                .default_to
+                .unwrap_or_else(|| "https://0x0.st".to_string())
+        } else {
+            t.to_string()
+        }
+    });
+    if let Some(ref target) = resolved_to {
+        check_remote_target(target, encrypt, plaintext)?;
+    }
+
     let cwd = std::env::current_dir()?;
     let conn = cli::require_store()?;
     let aes_key = cli::load_encryption_key(&conn, key_file)?;
@@ -75,21 +91,9 @@ pub fn run(
         serialized.into_bytes()
     };
 
-    // Resolve `--to`: empty string means bare `--to` flag, fill from config or fallback.
-    let resolved_to = to.map(|t| {
-        if t.is_empty() {
-            let cfg = crate::config::load();
-            cfg.send
-                .default_to
-                .unwrap_or_else(|| "https://0x0.st".to_string())
-        } else {
-            t.to_string()
-        }
-    });
-
     // Route through transport backend or write to stdout.
     if let Some(ref target) = resolved_to {
-        match remote::send(target, &output_bytes, public, Some(&save.content_hash))? {
+        match remote::send(target, &output_bytes, public)? {
             Some(url) => println!("{} {}", "Shared:".green().bold(), url),
             None => println!("{}", "Shared successfully.".green().bold()),
         }
@@ -107,6 +111,17 @@ pub fn run(
     }
 
     Ok(())
+}
+
+/// Refuse to send an unencrypted export to a remote target unless explicitly allowed.
+fn check_remote_target(target: &str, encrypt: bool, plaintext: bool) -> Result<()> {
+    if !encrypt && !plaintext {
+        return Err(Error::Other(format!(
+            "Refusing to send an unencrypted export to '{target}'. \
+             Pass --encrypt to encrypt it, or --plaintext to send it unencrypted."
+        )));
+    }
+    remote::require_secure_url(target)
 }
 
 /// Encrypt the export bytes using the specified method.
@@ -394,6 +409,32 @@ mod tests {
 
         let result = run_safety_checks(&save, Some("main"), &dir.path().to_string_lossy());
         assert!(result.is_ok());
+    }
+
+    #[test]
+    fn remote_target_requires_encrypt_or_plaintext() {
+        for target in [
+            "https://0x0.st",
+            "gist",
+            "email:someone@example.invalid",
+            "ssh://user@host",
+        ] {
+            let err = check_remote_target(target, false, false)
+                .unwrap_err()
+                .to_string();
+            assert!(
+                err.contains("--encrypt") && err.contains("--plaintext"),
+                "{err}"
+            );
+            assert!(check_remote_target(target, true, false).is_ok());
+            assert!(check_remote_target(target, false, true).is_ok());
+        }
+    }
+
+    #[test]
+    fn remote_target_rejects_remote_http() {
+        assert!(check_remote_target("http://example.com", false, true).is_err());
+        assert!(check_remote_target("http://127.0.0.1:9", false, true).is_ok());
     }
 
     // ----- Transport encryption integration tests -----

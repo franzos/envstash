@@ -11,8 +11,7 @@ pub fn is_available() -> bool {
 
 /// Create a GitHub Gist via `gh gist create`.
 /// Returns the gist URL.
-/// If `filename` is provided, the temp file (and thus the gist file) is named `<filename>.env`.
-pub fn send(data: &[u8], public: bool, filename: Option<&str>) -> Result<String> {
+pub fn send(data: &[u8], public: bool) -> Result<String> {
     if !is_available() {
         return Err(Error::Other(
             "gh CLI is not installed. See https://cli.github.com".to_string(),
@@ -22,13 +21,10 @@ pub fn send(data: &[u8], public: bool, filename: Option<&str>) -> Result<String>
     // gh gist create requires a file. Use a tempfile::NamedTempFile with a
     // randomized name and mode 0600 (via tempfile's defaults), so the file
     // is safe from predictable-path races and auto-deletes on Drop.
-    let suffix = match filename {
-        Some(n) => format!("-{n}.env"),
-        None => "-envstash-send.env".to_string(),
-    };
+    // The temp file name becomes the gist file name, so it must not carry anything content-derived.
     let mut tmp = tempfile::Builder::new()
         .prefix("envstash-")
-        .suffix(&suffix)
+        .suffix("-envstash-send.env")
         .tempfile()
         .map_err(|e| Error::Other(format!("failed to create temp file: {e}")))?;
 

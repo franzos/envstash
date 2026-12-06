@@ -85,6 +85,8 @@ envstash init --encrypt password                 # password-based (argon2id)
 
 Running `envstash init --encrypt gpg` without `--recipient` lists available GPG keys.
 
+Every GPG recipient (for `init`, `send` and `dump`) has to resolve to exactly one key in your keyring; an email or key ID that matches several keys is an error listing their fingerprints. envstash then encrypts to that key's fingerprint and prints a warning when its encryption subkey is cv25519 or another 256-bit curve, RSA below 3072 bits, or ElGamal.
+
 Architecture (inspired by [Tomb](https://github.com/dyne/Tomb)):
 - A random AES-256-GCM key encrypts variable values at rest
 - The AES key is wrapped with GPG or a password-derived key
@@ -146,39 +148,41 @@ envstash load backup.json
 
 ### Remote sharing
 
-Send and receive via paste services, GitHub Gists, email, or SSH:
+Send and receive via paste services, GitHub Gists, email, or SSH. Every `--to` target needs either `--encrypt` or an explicit `--plaintext`; without one of them `send` refuses before anything leaves the machine.
 
 ```bash
 # Upload to 0x0.st (default paste service)
-envstash send --to
+envstash send --encrypt --to
 # Custom paste instance
-envstash send --to https://my.paste.service
+envstash send --encrypt --to https://my.paste.service
 
 # Receive from a URL (paste, raw gist, etc.)
 envstash receive --from https://0x0.st/abc.env
 
 # Create a GitHub Gist (requires `gh auth login`)
-envstash send --to gist
+envstash send --encrypt --to gist
 # Public gist
-envstash send --to gist --public
+envstash send --encrypt --to gist --public
 # Receive from a gist URL
 envstash receive --from https://gist.github.com/user/abc123
 
 # Send via email (uses msmtp or sendmail)
-envstash send --to email:teammate@example.com
+envstash send --encrypt --to email:teammate@example.com
 
-# Pipe to remote envstash via SSH
-envstash send --to ssh://user@server
+# Pipe to remote envstash via SSH, unencrypted (SSH protects the transfer)
+envstash send --plaintext --to ssh://user@server
 # Pipe from remote envstash via SSH
 envstash receive --from ssh://user@server
 ```
 
-All transport backends work with encryption:
+Password encryption works the same way with every backend:
 
 ```bash
 envstash send --encrypt --encryption-method password --to
 envstash receive --from https://0x0.st/abc.env --password-file ~/.secret/pw
 ```
+
+Plain `http://` URLs are rejected for both `send` and `receive` unless the host is `localhost`, `127.0.0.0/8` or `::1`.
 
 The default target for bare `--to` can be changed in `~/.config/envstash/config.toml`:
 

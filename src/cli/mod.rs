@@ -269,6 +269,8 @@ pub enum Commands {
         --to gist                  Create a GitHub Gist via gh CLI\n  \
         --to email:<address>       Send via msmtp or sendmail\n  \
         --to ssh://user@host       Pipe to remote envstash receive via SSH\n\n\
+        Every --to target requires --encrypt, or --plaintext to send the export unencrypted.\n\
+        Plain http:// URLs are only accepted for localhost, 127.0.0.0/8 and ::1.\n\n\
         Configure defaults and auth in ~/.config/envstash/config.toml:\n\n  \
         [send]\n  \
         default_to = \"https://my.paste.service\"\n\n  \
@@ -290,6 +292,9 @@ pub enum Commands {
         /// Enable transport encryption for the export
         #[arg(long)]
         encrypt: bool,
+        /// Allow sending an unencrypted export to a remote --to target
+        #[arg(long, conflicts_with = "encrypt")]
+        plaintext: bool,
         /// Transport encryption method: gpg (default) or password
         #[arg(long, default_value = "gpg")]
         encryption_method: String,
@@ -473,6 +478,7 @@ fn run_command(cmd: Commands, key_file: Option<&str>) -> Result<()> {
             ignore,
             output,
             encrypt,
+            plaintext,
             encryption_method,
             recipient,
             password_file,
@@ -486,6 +492,7 @@ fn run_command(cmd: Commands, key_file: Option<&str>) -> Result<()> {
             &output,
             key_file,
             encrypt,
+            plaintext,
             &encryption_method,
             &recipient,
             password_file.as_deref(),
@@ -653,8 +660,8 @@ EXAMPLES
 
     Sharing:
       envstash send > export.env             Export to stdout
-      envstash send --to                     Upload to paste service
-      envstash send --to gist                Create a GitHub Gist
+      envstash send --encrypt --to           Upload encrypted to paste service
+      envstash send --encrypt --to gist      Create a GitHub Gist
       envstash receive export.env            Import from file
       envstash receive --from <url>          Fetch from URL
 

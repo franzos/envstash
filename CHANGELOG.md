@@ -1,3 +1,15 @@
+## [0.1.13]
+
+### Security
+- `send --to` refuses an unencrypted export unless `--encrypt` or `--plaintext` is given
+- `http://` URLs are refused outside localhost for `send` and `receive`
+- GPG recipients resolve to exactly one key; ambiguous matches fail
+- Warning for GPG recipients on 256-bit curves, RSA below 3072 or ElGamal
+- Gist file name no longer derived from the content hash
+
+### Fixed
+- Malformed stored HMAC returns an error instead of panicking
+
 ## [0.1.12]
 
 ### Security

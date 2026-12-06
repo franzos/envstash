@@ -43,14 +43,21 @@ mod hex {
     }
 
     pub fn decode(s: &str) -> Result<Vec<u8>, String> {
-        if !s.len().is_multiple_of(2) {
+        let bytes = s.as_bytes();
+        if !bytes.len().is_multiple_of(2) {
             return Err("odd-length hex string".to_string());
         }
-        (0..s.len())
-            .step_by(2)
-            .map(|i| {
-                u8::from_str_radix(&s[i..i + 2], 16)
-                    .map_err(|e| format!("invalid hex at position {i}: {e}"))
+        bytes
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .enumerate()
+            .map(|(i, pair)| {
+                let digit = |b: u8| (b as char).to_digit(16);
+                match (digit(pair[0]), digit(pair[1])) {
+                    (Some(hi), Some(lo)) => Ok((hi * 16 + lo) as u8),
+                    _ => Err(format!("invalid hex at position {}", i * 2)),
+                }
             })
             .collect()
     }
@@ -89,6 +96,16 @@ mod tests {
         let data = b"data";
         let result = verify_hmac(key, data, "not-valid-hex!");
         assert!(result.is_err());
+    }
+
+    #[test]
+    fn non_ascii_or_odd_tag_is_error_not_panic() {
+        let tag = compute_hmac(b"key", b"data").unwrap();
+        let multibyte = format!("a\u{e9}a{}", &tag[4..]);
+        assert_eq!(multibyte.len(), 64);
+        assert!(verify_hmac(b"key", b"data", &multibyte).is_err());
+        assert!(verify_hmac(b"key", b"data", "\u{e9}\u{e9}").is_err());
+        assert!(verify_hmac(b"key", b"data", &tag[1..]).is_err());
     }
 
     #[test]
