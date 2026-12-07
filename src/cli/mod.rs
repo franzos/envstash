@@ -274,7 +274,7 @@ pub enum Commands {
         Configure defaults and auth in ~/.config/envstash/config.toml:\n\n  \
         [send]\n  \
         default_to = \"https://my.paste.service\"\n\n  \
-        [send.headers]\n  \
+        [send.headers.\"my.paste.service\"]\n  \
         Authorization = \"Bearer mytoken\""
     )]
     Send {
@@ -321,8 +321,9 @@ pub enum Commands {
         alias = "import",
         long_about = "Receive a shared .env file into the store.\n\n\
         By default, reads from a file or stdin. Use --from to fetch via a transport backend:\n\n  \
-        --from https://<url>       Fetch via curl (paste URLs, raw gist URLs, etc.)\n  \
-        --from ssh://user@host     Pipe from remote envstash send via SSH"
+        --from https://<url>       Fetch over HTTPS (paste URLs, raw gist URLs, etc.)\n  \
+        --from ssh://user@host     Pipe from remote envstash send via SSH\n\n\
+        Plain http:// URLs are only accepted for localhost, 127.0.0.0/8 and ::1."
     )]
     Receive {
         /// Path to file (reads from stdin if omitted)
@@ -660,8 +661,10 @@ EXAMPLES
 
     Sharing:
       envstash send > export.env             Export to stdout
-      envstash send --encrypt --to           Upload encrypted to paste service
-      envstash send --encrypt --to gist      Create a GitHub Gist
+      envstash send --encrypt --recipient <key> --to
+                                             Upload encrypted to paste service
+      envstash send --encrypt --recipient <key> --to gist
+                                             Create a GitHub Gist
       envstash receive export.env            Import from file
       envstash receive --from <url>          Fetch from URL
 

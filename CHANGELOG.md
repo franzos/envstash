@@ -1,3 +1,9 @@
+## [0.1.15]
+
+### Fixed
+- `send` help and man examples: `--recipient` with `--encrypt`, per-host `[send.headers]`
+- "store already initialized" no longer points to a missing `rekey` command
+
 ## [0.1.14]
 
 ### Security

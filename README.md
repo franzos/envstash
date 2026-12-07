@@ -148,26 +148,26 @@ envstash load backup.json
 
 ### Remote sharing
 
-Send and receive via paste services, GitHub Gists, email, or SSH. Every `--to` target needs either `--encrypt` or an explicit `--plaintext`; without one of them `send` refuses before anything leaves the machine.
+Send and receive via paste services, GitHub Gists, email, or SSH. Every `--to` target needs either `--encrypt` or an explicit `--plaintext`; without one of them `send` refuses before anything leaves the machine. `--encrypt` defaults to GPG, which needs at least one `--recipient`.
 
 ```bash
 # Upload to 0x0.st (default paste service)
-envstash send --encrypt --to
+envstash send --encrypt --recipient <key_id> --to
 # Custom paste instance
-envstash send --encrypt --to https://my.paste.service
+envstash send --encrypt --recipient <key_id> --to https://my.paste.service
 
 # Receive from a URL (paste, raw gist, etc.)
 envstash receive --from https://0x0.st/abc.env
 
 # Create a GitHub Gist (requires `gh auth login`)
-envstash send --encrypt --to gist
+envstash send --encrypt --recipient <key_id> --to gist
 # Public gist
-envstash send --encrypt --to gist --public
+envstash send --encrypt --recipient <key_id> --to gist --public
 # Receive from a gist URL
 envstash receive --from https://gist.github.com/user/abc123
 
 # Send via email (uses msmtp or sendmail)
-envstash send --encrypt --to email:teammate@example.com
+envstash send --encrypt --recipient <key_id> --to email:teammate@example.com
 
 # Pipe to remote envstash via SSH, unencrypted (SSH protects the transfer)
 envstash send --plaintext --to ssh://user@server
@@ -191,9 +191,11 @@ The default target for bare `--to` can be changed in `~/.config/envstash/config.
 default_to = "https://my.paste.service"
 # or any other target: "ssh://user@host", "gist", "email:team@example.com"
 
-[send.headers]
+[send.headers."my.paste.service"]
 Authorization = "Bearer mytoken"
 ```
+
+Headers are keyed by host, with `"*"` as the fallback for any other host.
 
 ## Storage
 
@@ -206,6 +208,8 @@ Data lives in `~/.local/share/envstash/`:
 ```
 
 ## Building
+
+SQLite, libgit2 and aws-lc-rs (TLS) are compiled from bundled C sources, so building (`cargo install` included) needs a C compiler.
 
 ```bash
 cargo build --release

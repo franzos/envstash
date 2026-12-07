@@ -24,7 +24,7 @@ pub enum Error {
     #[error("store not initialized. Run `envstash init` first.")]
     StoreNotInitialized,
 
-    #[error("store already initialized. Use `envstash rekey` to change encryption.")]
+    #[error("store already initialized")]
     StoreAlreadyInitialized,
 
     #[error("not a git repository")]
