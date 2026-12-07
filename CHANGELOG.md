@@ -1,3 +1,8 @@
+## [0.1.14]
+
+### Security
+- Paste transport uses aws-lc-rs with post-quantum key exchange (X25519MLKEM768) preferred
+
 ## [0.1.13]
 
 ### Security
